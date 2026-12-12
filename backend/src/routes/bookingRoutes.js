@@ -1,5 +1,49 @@
-const express=require('express');
-const {authenticate}=require('../middleware/auth');
-const {createBookingService}=require('../services/bookingService');
-function bookingRoutes(db){const router=express.Router();const service=createBookingService(db);router.use(authenticate);router.get('/me',(req,res,next)=>{try{res.json({bookings:service.mine(req.user.id)});}catch(e){next(e);}});router.post('/:id/cancel',(req,res,next)=>{try{res.json({booking:service.cancel(req.user.id,Number(req.params.id))});}catch(e){next(e);}});return router;}
-module.exports=bookingRoutes;
+
+const express = require('express');
+
+const { authenticate } = require('../middleware/auth');
+const { createBookingService } = require('../services/bookingService');
+const HttpError = require('../utils/httpError');
+
+function bookingRoutes(db) {
+  const router = express.Router();
+  const service = createBookingService(db);
+
+  router.use(authenticate);
+
+  router.get('/me', (req, res, next) => {
+    try {
+      const bookings = service.mine(req.user.id);
+
+      return res.json({ bookings });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post('/:id/cancel', (req, res, next) => {
+    try {
+      const bookingId = Number(req.params.id);
+
+      if (
+        !Number.isSafeInteger(bookingId) ||
+        bookingId <= 0
+      ) {
+        throw new HttpError(400, 'Invalid booking ID');
+      }
+
+      const booking = service.cancel(
+        req.user.id,
+        bookingId
+      );
+
+      return res.json({ booking });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  return router;
+}
+
+module.exports = bookingRoutes;

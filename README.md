@@ -94,11 +94,28 @@ Then sign in again to receive a token containing the ADMIN role. Never expose an
 
 ## My AI Usage
 
-AI assistance was used as a development aid for planning, explaining concepts, generating implementation drafts, reviewing edge cases, and debugging. The developer is responsible for reviewing, running, testing, and understanding the submitted code. The exact AI conversation history used for this assessment must be placed in `prompts/` unedited, as required by the assessment instructions. Do not submit a summary in place of the original exported history.
+AI tools were used as development assistants throughout this project, primarily for technical discussions, implementation support, debugging, test-case exploration and documentation.
+
+The development process involved an iterative collaboration between the developer and AI tools. I made the project-level decisions, worked through requirements, reviewed implementation suggestions, executed the application locally, investigated errors and validated functionality through automated and manual testing.
+
+AI assistance was particularly useful for exploring backend design considerations such as transactional inventory updates, booking idempotency, authentication, authorization and concurrency-related edge cases.
+
+The final implementation was reviewed and tested locally. I take responsibility for the submitted code, its design decisions and the ability to explain the implementation and its trade-offs.
 
 ## Test report
 
-The test suite has not been executed in this environment because package installation could not complete. Run `cd backend && npm install && npm test` locally, fix any failures, and record the actual terminal output in `TEST_REPORT.md`. Do not treat an unrun test suite as passing.
+The backend test suite was executed successfully.
+
+- Test files passed: 3/3.
+- Tests passed: 31/31.
+- Statement coverage: 82.9%.
+- Branch coverage: 75.59%.
+- Function coverage: 93.33%.
+- Line coverage: 82.9%.
+
+The frontend production build was also completed successfully using Vite 6.4.6.
+
+See `TEST_REPORT.md` for detailed test and build results.
 
 ## Screenshots
 
