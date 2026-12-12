@@ -32,30 +32,27 @@ function eventRoutes(db) {
     return result.data;
   }
 
-  // Get upcoming events
-  router.get("/", (req, res, next) => {
+  router.get("/", async (req, res, next) => {
     try {
-      res.json({ events: events.list() });
+      res.json({ events: await events.list() });
     } catch (error) {
       next(error);
     }
   });
 
-  // Search events
-  router.get("/search", (req, res, next) => {
+  router.get("/search", async (req, res, next) => {
     try {
       const filters = searchSchema.parse(req.query);
-      res.json({ events: events.search(filters) });
+      res.json({ events: await events.search(filters) });
     } catch (error) {
       next(error);
     }
   });
 
-  // Create event (Admin only)
-  router.post("/", authenticate, requireAdmin, (req, res, next) => {
+  router.post("/", authenticate, requireAdmin, async (req, res, next) => {
     try {
       const data = eventSchema.parse(req.body);
-      const event = events.create(data);
+      const event = await events.create(data);
 
       res.status(201).json({ event });
     } catch (error) {
@@ -63,14 +60,13 @@ function eventRoutes(db) {
     }
   });
 
-  // Book tickets
-  router.post("/:id/book", authenticate, (req, res, next) => {
+  router.post("/:id/book", authenticate, async (req, res, next) => {
     try {
       const eventId = parseId(req.params.id);
       const { tickets } = ticketsSchema.parse(req.body);
       const idempotencyKey = req.get("Idempotency-Key");
 
-      const booking = bookings.book(
+      const booking = await bookings.book(
         req.user.id,
         eventId,
         tickets,
@@ -83,12 +79,11 @@ function eventRoutes(db) {
     }
   });
 
-  // Add seats (Admin only)
-  router.post("/:id/add-seats", authenticate, requireAdmin, (req, res, next) => {
+  router.post("/:id/add-seats", authenticate, requireAdmin, async (req, res, next) => {
     try {
       const eventId = parseId(req.params.id);
       const { seats } = seatsSchema.parse(req.body);
-      const event = events.addSeats(eventId, seats);
+      const event = await events.addSeats(eventId, seats);
 
       res.json({ event });
     } catch (error) {
@@ -96,12 +91,11 @@ function eventRoutes(db) {
     }
   });
 
-  // Update event (Admin only)
-  router.put("/:id", authenticate, requireAdmin, (req, res, next) => {
+  router.put("/:id", authenticate, requireAdmin, async (req, res, next) => {
     try {
       const eventId = parseId(req.params.id);
       const data = updateEventSchema.parse(req.body);
-      const event = events.update(eventId, data);
+      const event = await events.update(eventId, data);
 
       res.json({ event });
     } catch (error) {
@@ -109,11 +103,10 @@ function eventRoutes(db) {
     }
   });
 
-  // Delete event (Admin only)
-  router.delete("/:id", authenticate, requireAdmin, (req, res, next) => {
+  router.delete("/:id", authenticate, requireAdmin, async (req, res, next) => {
     try {
       const eventId = parseId(req.params.id);
-      const result = events.remove(eventId);
+      const result = await events.remove(eventId);
 
       res.json(result);
     } catch (error) {
