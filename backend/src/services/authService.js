@@ -5,13 +5,27 @@ const HttpError = require('../utils/httpError');
 const { getJwtSecret } = require('../utils/jwtSecret');
 
 function createAuthService(db) {
+  const isPostgres = db.databaseType === 'postgres';
+
   return {
     async register({ name, email, password }) {
       const normalizedEmail = email.trim().toLowerCase();
+      const normalizedName = name.trim();
 
-      const existingUser = db.prepare(
-        'SELECT id FROM users WHERE email = ?'
-      ).get(normalizedEmail);
+      let existingUser;
+
+      if (isPostgres) {
+        const result = await db.query(
+          'SELECT id FROM users WHERE email = $1',
+          [normalizedEmail]
+        );
+
+        existingUser = result.rows[0];
+      } else {
+        existingUser = db.prepare(
+          'SELECT id FROM users WHERE email = ?'
+        ).get(normalizedEmail);
+      }
 
       if (existingUser) {
         throw new HttpError(
@@ -23,6 +37,19 @@ function createAuthService(db) {
       const passwordHash = await bcrypt.hash(password, 10);
 
       try {
+        if (isPostgres) {
+          const result = await db.query(
+            `INSERT INTO users (
+              name, email, password_hash, role
+            )
+            VALUES ($1, $2, $3, $4)
+            RETURNING id, name, email, role, created_at`,
+            [normalizedName, normalizedEmail, passwordHash, 'USER']
+          );
+
+          return result.rows[0];
+        }
+
         const result = db.prepare(`
           INSERT INTO users (
             name,
@@ -32,7 +59,7 @@ function createAuthService(db) {
           )
           VALUES (?, ?, ?, ?)
         `).run(
-          name.trim(),
+          normalizedName,
           normalizedEmail,
           passwordHash,
           'USER'
@@ -47,6 +74,7 @@ function createAuthService(db) {
       } catch (error) {
         if (
           error.code === 'SQLITE_CONSTRAINT_UNIQUE' ||
+          error.code === '23505' ||
           String(error.message).includes('UNIQUE constraint failed')
         ) {
           throw new HttpError(
@@ -62,9 +90,20 @@ function createAuthService(db) {
     async login({ email, password }) {
       const normalizedEmail = email.trim().toLowerCase();
 
-      const user = db.prepare(
-        'SELECT * FROM users WHERE email = ?'
-      ).get(normalizedEmail);
+      let user;
+
+      if (isPostgres) {
+        const result = await db.query(
+          'SELECT * FROM users WHERE email = $1',
+          [normalizedEmail]
+        );
+
+        user = result.rows[0];
+      } else {
+        user = db.prepare(
+          'SELECT * FROM users WHERE email = ?'
+        ).get(normalizedEmail);
+      }
 
       if (
         !user ||
@@ -78,7 +117,7 @@ function createAuthService(db) {
 
       const token = jwt.sign(
         {
-          id: user.id,
+          id: Number(user.id),
           name: user.name,
           email: user.email,
           role: user.role,
@@ -90,7 +129,7 @@ function createAuthService(db) {
       return {
         token,
         user: {
-          id: user.id,
+          id: Number(user.id),
           name: user.name,
           email: user.email,
           role: user.role,

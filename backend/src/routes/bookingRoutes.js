@@ -11,9 +11,9 @@ function bookingRoutes(db) {
 
   router.use(authenticate);
 
-  router.get('/me', (req, res, next) => {
+  router.get('/me', async (req, res, next) => {
     try {
-      const bookings = service.mine(req.user.id);
+      const bookings = await service.mine(req.user.id);
 
       return res.json({ bookings });
     } catch (error) {
@@ -21,7 +21,7 @@ function bookingRoutes(db) {
     }
   });
 
-  router.post('/:id/cancel', (req, res, next) => {
+  router.post('/:id/cancel', async (req, res, next) => {
     try {
       const bookingId = Number(req.params.id);
 
@@ -32,7 +32,7 @@ function bookingRoutes(db) {
         throw new HttpError(400, 'Invalid booking ID');
       }
 
-      const booking = service.cancel(
+      const booking = await service.cancel(
         req.user.id,
         bookingId
       );
