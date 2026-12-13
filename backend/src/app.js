@@ -1,6 +1,8 @@
+
 const express = require("express");
 const cors = require("cors");
-const { ZodError } = require("zod");
+const helmet = require("helmet");
+const { ZodError } = require("zod/v3");
 
 const authRoutes = require("./routes/authRoutes");
 const eventRoutes = require("./routes/eventRoutes");
@@ -8,6 +10,14 @@ const bookingRoutes = require("./routes/bookingRoutes");
 
 function createApp(db) {
   const app = express();
+
+  // Render runs behind a reverse proxy.
+  if (process.env.NODE_ENV === "production") {
+    app.set("trust proxy", 1);
+  }
+
+  // Security headers.
+  app.use(helmet());
 
   app.use(cors({ origin: process.env.CLIENT_URL || true }));
   app.use(express.json({ limit: "1mb" }));
@@ -19,7 +29,6 @@ function createApp(db) {
     });
   });
 
-  // Pass the database to each route factory
   app.use("/api/auth", authRoutes(db));
   app.use("/api/events", eventRoutes(db));
   app.use("/api/bookings", bookingRoutes(db));
