@@ -283,7 +283,29 @@ You can browse or view the original image files directly in the [GitHub screensh
 
 ## Deployment
 
-Frontend deployment:
+## Deployment
 
-[Event Ticket Booking System](https://gather-event-booking-kappa.vercel.app/)
+The Event Ticket Booking System is deployed using a three-tier architecture consisting of a frontend application, backend REST API and cloud-hosted PostgreSQL database.
 
+| Component | Technology | Deployment |
+|---|---|---|
+| Frontend | React + Vite | Vercel |
+| Backend | Node.js + Express 5 | Render |
+| Database | PostgreSQL | Neon |
+
+### Frontend
+The React application is deployed on Vercel.
+
+**Live Application:** [Event Ticket Booking System](https://gather-event-booking-kappa.vercel.app/)
+
+### Backend
+The Express REST API is deployed on Render and handles authentication, event management, ticket booking and cancellation.
+
+**Backend API:** [https://event-ticket-booking-api-jqso.onrender.com](https://event-ticket-booking-api-jqso.onrender.com)
+
+**Health Check:** `/api/health`
+
+### Database
+The production database is hosted on Neon PostgreSQL. The backend connects to it using the `DATABASE_URL` environment variable.
+
+Production configuration uses environment variables for database connectivity, JWT authentication and frontend origin. Sensitive credentials are not stored in the repository.
