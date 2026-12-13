@@ -1,8 +1,13 @@
 
-const express = require('express');
-const { z } = require('zod');
+const express = require("express");
+const { z } = require("zod/v3");
 
-const { createAuthService } = require('../services/authService');
+const { createAuthService } = require("../services/authService");
+
+const {
+  loginLimiter,
+  registrationLimiter,
+} = require("../middleware/rateLimiters");
 
 function authRoutes(db) {
   const router = express.Router();
@@ -25,7 +30,7 @@ function authRoutes(db) {
     password: z.string().min(1),
   });
 
-  router.post('/register', async (req, res, next) => {
+  router.post("/register", registrationLimiter, async (req, res, next) => {
     try {
       const data = registerSchema.parse(req.body);
       const user = await service.register(data);
@@ -36,7 +41,7 @@ function authRoutes(db) {
     }
   });
 
-  router.post('/login', async (req, res, next) => {
+  router.post("/login", loginLimiter, async (req, res, next) => {
     try {
       const data = loginSchema.parse(req.body);
       const result = await service.login(data);

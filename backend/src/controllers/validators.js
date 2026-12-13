@@ -1,5 +1,5 @@
 
-const { z } = require('zod');
+const { z } = require('zod/v3');
 
 const eventSchema = z.object({
   eventCode: z.string().trim().min(2).max(30),
