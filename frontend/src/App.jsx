@@ -12,9 +12,6 @@ import {
   Minus,
   X,
   ShieldCheck,
-  Pencil,
-  Trash2,
-  Users,
 } from "lucide-react";
 import { api } from "./api";
 
@@ -31,107 +28,80 @@ const dateLabel = (s) =>
     timeStyle: "short",
   });
 
-const toLocalDateTime = (value) => {
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60000)
-    .toISOString()
-    .slice(0, 16);
-};
-
-const emptyEvent = {
-  eventCode: "",
-  name: "",
-  venue: "",
-  category: "concert",
-  startsAt: "",
-  ticketPrice: 500,
-  seatsAvailable: 50,
-};
-
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem("token") || "");
   const [user, setUser] = useState(
     JSON.parse(localStorage.getItem("user") || "null"),
   );
-
   const [events, setEvents] = useState([]);
   const [bookings, setBookings] = useState([]);
-
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-
   const [page, setPage] = useState("events");
-
   const [authMode, setAuthMode] = useState("login");
   const [authOpen, setAuthOpen] = useState(false);
-  const [auth, setAuth] = useState({
-    name: "",
-    email: "",
-    password: "",
-  });
-
+  const [auth, setAuth] = useState({ name: "", email: "", password: "" });
   const [selected, setSelected] = useState(null);
   const [tickets, setTickets] = useState(1);
   const [bookingStep, setBookingStep] = useState("review");
   const [bookingPending, setBookingPending] = useState(false);
   const [bookingKey, setBookingKey] = useState("");
-
   const [cancellationTarget, setCancellationTarget] = useState(null);
   const [cancellationPending, setCancellationPending] = useState(false);
-
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  const [adminForm, setAdminForm] = useState(emptyEvent);
-  const [editingId, setEditingId] = useState(null);
-  const [adminPending, setAdminPending] = useState(false);
-  const [seatDrafts, setSeatDrafts] = useState({});
+  const [adminForm, setAdminForm] = useState({
+    eventCode: "",
+    name: "",
+    venue: "",
+    category: "concert",
+    startsAt: "",
+    ticketPrice: 500,
+    seatsAvailable: 50,
+  });
+
+  // Automatically dismiss notifications.
+  useEffect(() => {
+    if (!notice && !error) return;
+
+    const timeout = window.setTimeout(() => {
+      setNotice("");
+      setError("");
+    }, 4500);
+
+    return () => window.clearTimeout(timeout);
+  }, [notice, error]);
 
   const loadEvents = async () => {
     try {
-      const filters = {
-        ...(query.trim() ? { q: query.trim() } : {}),
-        ...(category ? { category } : {}),
-        ...(from ? { from: new Date(from).toISOString() } : {}),
-        ...(to ? { to: new Date(to).toISOString() } : {}),
-        ...(minPrice !== "" ? { minPrice } : {}),
-        ...(maxPrice !== "" ? { maxPrice } : {}),
-      };
+      const suffix =
+        query || category
+          ? `/search?${new URLSearchParams({
+              ...(query ? { q: query } : {}),
+              ...(category ? { category } : {}),
+            })}`
+          : "";
 
-      const hasFilters = Object.keys(filters).length > 0;
-      const suffix = hasFilters
-        ? `/search?${new URLSearchParams(filters)}`
-        : "";
-
-      const data = await api("/events" + suffix);
-      setEvents(data.events || []);
+      setEvents((await api("/events" + suffix)).events);
     } catch (e) {
-      setError(e.message);
+      setError(e.message || "Unable to load events.");
     }
   };
 
   const loadBookings = async () => {
-    if (!token) {
-      setBookings([]);
-      return;
-    }
+    if (!token) return;
 
     try {
-      const data = await api("/bookings/me", { token });
-      setBookings(data.bookings || []);
+      setBookings((await api("/bookings/me", { token })).bookings);
     } catch (e) {
-      setError(e.message);
+      setError(e.message || "Unable to load your bookings.");
     }
   };
 
   useEffect(() => {
     loadEvents();
-  }, [query, category, from, to, minPrice, maxPrice]);
+  }, [query, category]);
 
   useEffect(() => {
     loadBookings();
@@ -140,13 +110,10 @@ export default function App() {
   const logout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-
     setToken("");
     setUser(null);
     setBookings([]);
     setPage("events");
-    setAuthOpen(false);
-
     setNotice("You have been signed out.");
   };
 
@@ -169,15 +136,12 @@ export default function App() {
 
       setToken(data.token);
       setUser(data.user);
-
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user));
-
       setAuthOpen(false);
-      setAuth({ name: "", email: "", password: "" });
       setNotice(`Welcome, ${data.user.name}.`);
     } catch (e) {
-      setError(e.message);
+      setError(e.message || "Authentication failed.");
     }
   };
 
@@ -185,9 +149,9 @@ export default function App() {
     if (!selected || bookingPending) return;
 
     if (!token) {
-      setAuthMode("login");
       setAuthOpen(true);
-      setNotice("Please sign in to complete your booking.");
+      setSelected(null);
+      setNotice("Please sign in to book tickets.");
       return;
     }
 
@@ -207,15 +171,15 @@ export default function App() {
         headers: { "Idempotency-Key": bookingKey },
       });
 
-      setNotice(`Booking #${data.booking.id} confirmed successfully.`);
       setSelected(null);
       setBookingStep("review");
       setBookingKey("");
+      setNotice(`Booking #${data.booking.id} confirmed successfully.`);
 
       await loadEvents();
       await loadBookings();
     } catch (e) {
-      setError(e.message);
+      setError(e.message || "Your booking could not be completed.");
     } finally {
       setBookingPending(false);
     }
@@ -233,143 +197,48 @@ export default function App() {
         token,
       });
 
-      setNotice("Booking cancelled successfully. Your seats have been returned.");
       setCancellationTarget(null);
+      setNotice(
+        "Booking cancelled successfully. Your seats have been returned.",
+      );
 
       await loadBookings();
       await loadEvents();
     } catch (e) {
-      setError(e.message);
+      setError(e.message || "Your cancellation could not be completed.");
     } finally {
       setCancellationPending(false);
     }
   };
 
-  const resetAdminForm = () => {
-    setAdminForm(emptyEvent);
-    setEditingId(null);
-  };
-
   const createEvent = async (e) => {
     e.preventDefault();
-
-    if (adminPending) return;
-
-    setAdminPending(true);
     setError("");
 
     try {
-      const payload = {
-        ...adminForm,
-        eventCode: adminForm.eventCode.trim(),
-        name: adminForm.name.trim(),
-        venue: adminForm.venue.trim(),
-        ticketPrice: Number(adminForm.ticketPrice),
-        seatsAvailable: Number(adminForm.seatsAvailable),
-        startsAt: new Date(adminForm.startsAt).toISOString(),
-      };
-
-      if (editingId !== null) {
-        await api(`/events/${editingId}`, {
-          method: "PUT",
-          body: payload,
-          token,
-        });
-
-        setNotice("Event updated successfully.");
-      } else {
-        await api("/events", {
-          method: "POST",
-          body: payload,
-          token,
-        });
-
-        setNotice("Event created successfully.");
-      }
-
-      resetAdminForm();
-      await loadEvents();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setAdminPending(false);
-    }
-  };
-
-  const editEvent = (event) => {
-    setAdminForm({
-      eventCode: event.event_code,
-      name: event.name,
-      venue: event.venue,
-      category: event.category,
-      startsAt: toLocalDateTime(event.starts_at),
-      ticketPrice: event.ticket_price,
-      seatsAvailable: event.seats_available,
-    });
-
-    setEditingId(event.id);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const deleteEvent = async (event) => {
-    const confirmed = window.confirm(
-      `Delete "${event.name}"?\n\nEvents with booking history cannot be deleted.`,
-    );
-
-    if (!confirmed) return;
-
-    setError("");
-
-    try {
-      await api(`/events/${event.id}`, {
-        method: "DELETE",
-        token,
-      });
-
-      setNotice("Event deleted successfully.");
-      await loadEvents();
-    } catch (e) {
-      setError(e.message);
-    }
-  };
-
-  const addSeats = async (event) => {
-    const seats = Number(seatDrafts[event.id]);
-
-    if (!Number.isInteger(seats) || seats < 1 || seats > 100000) {
-      setError("Enter a valid seat quantity between 1 and 100000.");
-      return;
-    }
-
-    setError("");
-
-    try {
-      await api(`/events/${event.id}/add-seats`, {
+      await api("/events", {
         method: "POST",
-        body: { seats },
+        body: {
+          ...adminForm,
+          ticketPrice: Number(adminForm.ticketPrice),
+          seatsAvailable: Number(adminForm.seatsAvailable),
+          startsAt: new Date(adminForm.startsAt).toISOString(),
+        },
         token,
       });
 
-      setNotice(`${seats} seats added to ${event.name}.`);
-
-      setSeatDrafts((current) => ({
-        ...current,
-        [event.id]: "",
-      }));
+      setNotice("Event created successfully.");
+      setAdminForm({
+        ...adminForm,
+        eventCode: "",
+        name: "",
+        venue: "",
+      });
 
       await loadEvents();
     } catch (e) {
-      setError(e.message);
+      setError(e.message || "Unable to create the event.");
     }
-  };
-
-  const clearFilters = () => {
-    setQuery("");
-    setCategory("");
-    setFrom("");
-    setTo("");
-    setMinPrice("");
-    setMaxPrice("");
   };
 
   const filtered = useMemo(() => events, [events]);
@@ -377,12 +246,10 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a
-          className="brand"
-          href="#home"
-          onClick={() => setPage("events")}
-        >
-          <span className="brand-mark"><Ticket size={19} /></span>
+        <a className="brand" href="#home" onClick={() => setPage("events")}>
+          <span className="brand-mark">
+            <Ticket size={19} />
+          </span>{" "}
           gather<span className="brand-dot">.</span>
         </a>
 
@@ -406,10 +273,7 @@ export default function App() {
           {user?.role === "ADMIN" && (
             <button
               className={page === "admin" ? "nav-active" : ""}
-              onClick={() => {
-                resetAdminForm();
-                setPage("admin");
-              }}
+              onClick={() => setPage("admin")}
             >
               Manage events
             </button>
@@ -448,8 +312,7 @@ export default function App() {
         <section className="hero">
           <div className="hero-copy">
             <span className="eyebrow">
-              <span className="eyebrow-line" />
-              MAKE ROOM FOR A GOOD TIME
+              <span className="eyebrow-line" /> MAKE ROOM FOR A GOOD TIME
             </span>
 
             <h1>
@@ -459,13 +322,17 @@ export default function App() {
             </h1>
 
             <p>
-              From live music to big ideas, discover experiences worth
-              showing up for.
+              From live music to big ideas, discover experiences worth showing
+              up for.
             </p>
 
             <div className="hero-meta">
-              <span><CalendarDays size={15} /> Curated experiences</span>
-              <span><ShieldCheck size={15} /> Secure booking</span>
+              <span>
+                <CalendarDays size={15} /> Curated experiences
+              </span>
+              <span>
+                <ShieldCheck size={15} /> Secure booking
+              </span>
             </div>
           </div>
 
@@ -475,9 +342,15 @@ export default function App() {
 
             <div className="art-ticket">
               <span>ADMIT ONE</span>
-              <strong>MAKE<br />MEMORIES</strong>
+              <strong>
+                MAKE
+                <br />
+                MEMORIES
+              </strong>
               <small>GOOD TIMES AHEAD · 2027</small>
-              <div className="ticket-stamp"><Ticket size={30} /></div>
+              <div className="ticket-stamp">
+                <Ticket size={30} />
+              </div>
             </div>
 
             <span className="art-spark spark-a">✳</span>
@@ -486,22 +359,39 @@ export default function App() {
             <span className="art-caption">
               LIFE HAPPENS
               <br />
-              OUT THERE →
+              OUT THERE ↗
             </span>
           </div>
         </section>
 
-        {notice && (
-          <div className="notice" role="status">
-            {notice}
-            <button onClick={() => setNotice("")}><X size={15} /></button>
-          </div>
-        )}
+        {/* SUCCESS AND ERROR TOAST NOTIFICATIONS */}
+        {(notice || error) && (
+          <div className="toast-stack" aria-live="polite">
+            {notice && (
+              <div className="toast toast-success" role="status">
+                <span className="toast-icon">✓</span>
+                <span className="toast-message">{notice}</span>
+                <button
+                  onClick={() => setNotice("")}
+                  aria-label="Dismiss notification"
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            )}
 
-        {error && (
-          <div className="error" role="alert">
-            {error}
-            <button onClick={() => setError("")}><X size={15} /></button>
+            {error && (
+              <div className="toast toast-error" role="alert">
+                <span className="toast-icon">!</span>
+                <span className="toast-message">{error}</span>
+                <button
+                  onClick={() => setError("")}
+                  aria-label="Dismiss error"
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -513,7 +403,10 @@ export default function App() {
                 <h2>Events worth the date.</h2>
                 <p>Find the right room, the right crowd, the right moment.</p>
               </div>
-              <span className="result-count">{filtered.length} EVENTS</span>
+
+              <span className="result-count">
+                {filtered.length} EVENTS
+              </span>
             </div>
 
             <div className="filters">
@@ -539,70 +432,26 @@ export default function App() {
               </select>
             </div>
 
-            <div className="advanced-filters">
-              <label>
-                From
-                <input
-                  type="datetime-local"
-                  value={from}
-                  onChange={(e) => setFrom(e.target.value)}
-                />
-              </label>
-
-              <label>
-                To
-                <input
-                  type="datetime-local"
-                  value={to}
-                  onChange={(e) => setTo(e.target.value)}
-                />
-              </label>
-
-              <label>
-                Minimum price (₹)
-                <input
-                  type="number"
-                  min="0"
-                  value={minPrice}
-                  onChange={(e) => setMinPrice(e.target.value)}
-                  placeholder="Any"
-                />
-              </label>
-
-              <label>
-                Maximum price (₹)
-                <input
-                  type="number"
-                  min="0"
-                  value={maxPrice}
-                  onChange={(e) => setMaxPrice(e.target.value)}
-                  placeholder="Any"
-                />
-              </label>
-
-              <button className="text-button" onClick={clearFilters}>
-                Clear filters
-              </button>
-            </div>
-
             {filtered.length === 0 ? (
               <div className="empty-state">
                 <Ticket size={32} />
                 <h3>No events found just yet.</h3>
-                <p>Try changing your filters, or check back soon.</p>
+                <p>Try another search, or check back soon.</p>
               </div>
             ) : (
               <div className="event-grid">
                 {filtered.map((event, i) => (
                   <article className="event-card" key={event.id}>
                     <div className={`event-art art-${i % 4}`}>
-                      <span className="category-pill">{event.category}</span>
-                      <span className="art-number">
-                        {String(i + 1).padStart(2, "0")}
+                      <span className="category-pill">
+                        {event.category}
                       </span>
+                      <span className="art-number">0{i + 1}</span>
+
                       <div className="event-art-title">
                         {event.name.split(" ").slice(0, 3).join(" ")}
                       </div>
+
                       <span className="event-art-bottom">
                         GATHER PRESENTS / LIVE EXPERIENCES
                       </span>
@@ -629,7 +478,10 @@ export default function App() {
 
                         <button
                           className="round-arrow"
-                          disabled={event.seats_available < 1}
+                          disabled={
+                            event.seats_available < 1 ||
+                            new Date(event.starts_at) <= new Date()
+                          }
                           onClick={() => {
                             setSelected(event);
                             setTickets(1);
@@ -675,21 +527,30 @@ export default function App() {
               <div className="booking-list">
                 {bookings.map((b) => (
                   <article className="booking-row" key={b.id}>
-                    <div className="booking-icon"><Ticket /></div>
+                    <div className="booking-icon">
+                      <Ticket />
+                    </div>
 
                     <div className="booking-main">
                       <span className="eyebrow muted">
                         BOOKING #{b.id} · {b.event_code}
                       </span>
+
                       <h3>{b.event_name}</h3>
-                      <p>{dateLabel(b.starts_at)} · {b.venue}</p>
+
+                      <p>
+                        {dateLabel(b.starts_at)} · {b.venue}
+                      </p>
+
                       <small>
                         {b.tickets} ticket(s) · {money(b.total_price)}
                       </small>
                     </div>
 
                     <div className="booking-side">
-                      <span className={`status status-${b.status.toLowerCase()}`}>
+                      <span
+                        className={`status status-${b.status.toLowerCase()}`}
+                      >
                         {b.status}
                       </span>
 
@@ -715,31 +576,24 @@ export default function App() {
             <div className="section-heading">
               <div>
                 <span className="eyebrow muted">BACKSTAGE</span>
-                <h2>Manage events.</h2>
-                <p>Create, update, and manage your event inventory.</p>
+                <h2>Create an event.</h2>
+                <p>Add an experience to the lineup.</p>
               </div>
-              <span className="result-count">{events.length} EVENTS</span>
             </div>
 
             <form className="admin-form" onSubmit={createEvent}>
-              <h3 className="admin-form-heading">
-                {editingId !== null ? "Edit event" : "Create an event"}
-              </h3>
-
               {[
                 ["eventCode", "Event code", "text"],
                 ["name", "Event name", "text"],
                 ["venue", "Venue", "text"],
                 ["startsAt", "Date and time", "datetime-local"],
                 ["ticketPrice", "Ticket price (₹)", "number"],
-                ["seatsAvailable", "Total available seats", "number"],
+                ["seatsAvailable", "Available seats", "number"],
               ].map(([key, label, type]) => (
                 <label key={key}>
                   {label}
                   <input
                     required
-                    min={type === "number" ? "0" : undefined}
-                    step={key === "ticketPrice" ? "0.01" : "1"}
                     type={type}
                     value={adminForm[key]}
                     onChange={(e) =>
@@ -771,126 +625,27 @@ export default function App() {
                 </select>
               </label>
 
-              <div className="admin-form-actions">
-                <button
-                  className="primary-button"
-                  type="submit"
-                  disabled={adminPending}
-                >
-                  {adminPending
-                    ? "Saving..."
-                    : editingId !== null
-                      ? "Save changes"
-                      : "Create event"}
-                  <ArrowRight size={16} />
-                </button>
-
-                {editingId !== null && (
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={resetAdminForm}
-                  >
-                    Discard changes
-                  </button>
-                )}
-              </div>
+              <button className="primary-button" type="submit">
+                Create event <Plus size={16} />
+              </button>
             </form>
-
-            <div className="admin-events">
-              <div className="admin-events-heading">
-                <h3>Existing events</h3>
-                <span>{events.length} upcoming</span>
-              </div>
-
-              {events.length === 0 ? (
-                <div className="empty-state">
-                  <Ticket size={30} />
-                  <h3>No upcoming events.</h3>
-                  <p>Create your first event using the form above.</p>
-                </div>
-              ) : (
-                <div className="admin-event-list">
-                  {events.map((event) => (
-                    <article className="admin-event-row" key={event.id}>
-                      <div className="admin-event-main">
-                        <span className="eyebrow muted">
-                          {event.event_code} · {event.category}
-                        </span>
-                        <h3>{event.name}</h3>
-                        <p>
-                          <CalendarDays size={13} />
-                          {dateLabel(event.starts_at)}
-                        </p>
-                        <p>
-                          <MapPin size={13} />
-                          {event.venue}
-                        </p>
-                        <div className="admin-event-stats">
-                          <span>{money(event.ticket_price)} / ticket</span>
-                          <span>
-                            <Users size={13} />
-                            {event.seats_available} seats available
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="admin-event-actions">
-                        <button
-                          className="text-button"
-                          onClick={() => editEvent(event)}
-                        >
-                          <Pencil size={14} /> Edit
-                        </button>
-
-                        <button
-                          className="text-button danger-text"
-                          onClick={() => deleteEvent(event)}
-                        >
-                          <Trash2 size={14} /> Delete
-                        </button>
-
-                        <div className="seat-add-control">
-                          <input
-                            aria-label={`Seats to add for ${event.name}`}
-                            type="number"
-                            min="1"
-                            max="100000"
-                            placeholder="Seats"
-                            value={seatDrafts[event.id] ?? ""}
-                            onChange={(e) =>
-                              setSeatDrafts((current) => ({
-                                ...current,
-                                [event.id]: e.target.value,
-                              }))
-                            }
-                          />
-                          <button
-                            className="text-button"
-                            onClick={() => addSeats(event)}
-                          >
-                            <Plus size={14} /> Add seats
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </div>
           </section>
         )}
       </main>
 
       <footer>
         <a className="brand footer-brand" href="#home">
-          <span className="brand-mark"><Ticket size={17} /></span>
+          <span className="brand-mark">
+            <Ticket size={17} />
+          </span>{" "}
           gather<span className="brand-dot">.</span>
         </a>
+
         <span>Make room for a good time.</span>
         <span>© {new Date().getFullYear()} Gather Events</span>
       </footer>
 
+      {/* BOOKING MODAL */}
       {selected && (
         <div
           className="modal-backdrop"
@@ -922,12 +677,17 @@ export default function App() {
 
             {bookingStep === "review" ? (
               <>
-                <span className="eyebrow muted">REVIEW YOUR BOOKING</span>
+                <span className="eyebrow muted">
+                  REVIEW YOUR BOOKING
+                </span>
+
                 <h2 id="booking-modal-title">{selected.name}</h2>
 
                 <p className="venue">
-                  <MapPin size={15} /> {selected.venue}
+                  <MapPin size={15} />
+                  {selected.venue}
                 </p>
+
                 <p className="venue">
                   <CalendarDays size={15} />
                   {dateLabel(selected.starts_at)}
@@ -936,14 +696,18 @@ export default function App() {
                 <div className="ticket-control">
                   <div>
                     <strong>Tickets</strong>
-                    <small>{selected.seats_available} available</small>
+                    <small>
+                      {selected.seats_available} available
+                    </small>
                   </div>
 
                   <div className="stepper">
                     <button
                       disabled={tickets <= 1}
                       onClick={() => {
-                        setTickets((current) => Math.max(1, current - 1));
+                        setTickets((current) =>
+                          Math.max(1, current - 1),
+                        );
                         setBookingKey(crypto.randomUUID());
                       }}
                       aria-label="Decrease ticket quantity"
@@ -955,11 +719,14 @@ export default function App() {
 
                     <button
                       disabled={
-                        tickets >= Math.min(20, selected.seats_available)
+                        tickets >= selected.seats_available
                       }
                       onClick={() => {
                         setTickets((current) =>
-                          Math.min(20, selected.seats_available, current + 1),
+                          Math.min(
+                            selected.seats_available,
+                            current + 1,
+                          ),
                         );
                         setBookingKey(crypto.randomUUID());
                       }}
@@ -972,7 +739,9 @@ export default function App() {
 
                 <div className="modal-total">
                   <span>Total</span>
-                  <strong>{money(selected.ticket_price * tickets)}</strong>
+                  <strong>
+                    {money(selected.ticket_price * tickets)}
+                  </strong>
                 </div>
 
                 <button
@@ -993,30 +762,43 @@ export default function App() {
               </>
             ) : (
               <>
-                <span className="eyebrow muted">FINAL CONFIRMATION</span>
-                <h2 id="booking-modal-title">Confirm your tickets.</h2>
+                <span className="eyebrow muted">
+                  FINAL CONFIRMATION
+                </span>
 
-                <p>Please review your booking before placing the order.</p>
+                <h2 id="booking-modal-title">
+                  Confirm your tickets.
+                </h2>
+
+                <p>
+                  Please review your booking before placing the order.
+                </p>
 
                 <div className="modal-total">
                   <span>Event</span>
                   <strong>{selected.name}</strong>
                 </div>
+
                 <div className="modal-total">
                   <span>Venue</span>
                   <strong>{selected.venue}</strong>
                 </div>
+
                 <div className="modal-total">
                   <span>Event date</span>
                   <strong>{dateLabel(selected.starts_at)}</strong>
                 </div>
+
                 <div className="modal-total">
                   <span>Tickets</span>
                   <strong>{tickets}</strong>
                 </div>
+
                 <div className="modal-total">
                   <span>Total amount</span>
-                  <strong>{money(selected.ticket_price * tickets)}</strong>
+                  <strong>
+                    {money(selected.ticket_price * tickets)}
+                  </strong>
                 </div>
 
                 <button
@@ -1026,8 +808,12 @@ export default function App() {
                 >
                   {bookingPending
                     ? "Processing your booking..."
-                    : "Yes, confirm booking"}
-                  {!bookingPending && <ArrowRight size={17} />}
+                    : (
+                      <>
+                        Yes, confirm booking
+                        <ArrowRight size={17} />
+                      </>
+                    )}
                 </button>
 
                 <button
@@ -1048,11 +834,14 @@ export default function App() {
         </div>
       )}
 
+      {/* CANCELLATION MODAL */}
       {cancellationTarget && (
         <div
           className="modal-backdrop"
           onClick={() => {
-            if (!cancellationPending) setCancellationTarget(null);
+            if (!cancellationPending) {
+              setCancellationTarget(null);
+            }
           }}
         >
           <div
@@ -1071,7 +860,10 @@ export default function App() {
               <X />
             </button>
 
-            <span className="eyebrow muted">BOOKING CANCELLATION</span>
+            <span className="eyebrow muted">
+              BOOKING CANCELLATION
+            </span>
+
             <h2 id="cancel-booking-title">Are you sure?</h2>
 
             <p>
@@ -1105,6 +897,7 @@ export default function App() {
         </div>
       )}
 
+      {/* LOGIN AND REGISTRATION MODAL */}
       {authOpen && (
         <div
           className="modal-backdrop"
@@ -1123,7 +916,9 @@ export default function App() {
               <X />
             </button>
 
-            <span className="eyebrow muted">WELCOME TO GATHER</span>
+            <span className="eyebrow muted">
+              WELCOME TO GATHER
+            </span>
 
             <h2>
               {authMode === "login"
@@ -1131,7 +926,9 @@ export default function App() {
                 : "Join the good times."}
             </h2>
 
-            <p>Sign in to book tickets and keep your plans together.</p>
+            <p>
+              Sign in to book tickets and keep your plans together.
+            </p>
 
             {authMode === "register" && (
               <label>
@@ -1172,8 +969,13 @@ export default function App() {
               />
             </label>
 
-            <button className="primary-button full-button" type="submit">
-              {authMode === "login" ? "Sign in" : "Create account"}
+            <button
+              className="primary-button full-button"
+              type="submit"
+            >
+              {authMode === "login"
+                ? "Sign in"
+                : "Create account"}{" "}
               <ArrowRight size={16} />
             </button>
 
@@ -1181,7 +983,9 @@ export default function App() {
               type="button"
               className="switch-auth"
               onClick={() =>
-                setAuthMode(authMode === "login" ? "register" : "login")
+                setAuthMode(
+                  authMode === "login" ? "register" : "login",
+                )
               }
             >
               {authMode === "login"
